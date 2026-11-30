@@ -1,7 +1,9 @@
 # dsh-doubao-painter
 
-把本机 **豆包桌面客户端**的生图能力接进 DeepSeek Harness：
-agent 一句话 `doubao_paint`，豆包在后台出图，**直接拿回无水印高清原图**。
+把本机 **豆包桌面客户端**接进 DeepSeek Harness，给它两件事：
+
+- **出图**：agent 一句话 `doubao_paint`，豆包在后台出图，**直接拿回无水印高清原图**
+- **对话**：agent 一句话 `doubao_chat`，把问题转给豆包，拿回它的文字回答
 
 - 不逆向豆包私有接口
 - 不需要火山方舟 API Key、不按张付费
@@ -145,6 +147,52 @@ echo '{"prompt":"..."}' | node tools\paint.mjs --stdin-json --json
 
 ---
 
+## 对话（`doubao_chat`）
+
+把问题转给豆包，拿回它的文字回答。用途：要一个和当前模型不同的第二意见、
+豆包擅长的中文写作与润色、联网搜索类的时效性问题，或者单纯复用豆包账号的额度。
+
+```
+agent → doubao_chat({ prompt: "用一句话解释什么是潮汐锁定" })
+     ← { text: "潮汐锁定是指天体在引力相互作用下……", seconds: 7.8 }
+
+# 隔离提问：不带上一轮上下文
+agent → doubao_chat({ prompt: "它为什么叫这个名字？", new_chat: true })
+```
+
+命令行：
+
+```powershell
+node tools\chat.mjs "用一句话解释什么是潮汐锁定"
+node tools\chat.mjs "继续展开第三点" --json          # 复用固定会话，带上文
+node tools\chat.mjs "它为什么叫这个名字" --new-chat  # 新开对话，不带上文
+```
+
+**会话语义**（与生图相反，别搞混）：
+
+| | `doubao_paint` | `doubao_chat` |
+|---|---|---|
+| 默认 | 复用固定会话（避免列表刷屏） | 复用固定会话（**延续上下文**） |
+| 要新对话 | `newChatPerTask: true`，但被 `reuseSession` 覆盖成复用 | `new_chat: true`，**真的**开新对话 |
+
+`doubao_chat` 的 `new_chat` 是一次性隔离提问：它不会改写
+`~/.dsh/doubao-session.json`，所以下一条默认调用仍然回到原来的固定会话。
+
+**完成判据**（`lib/bridge.mjs` 的 `readLastAnswer` + `chat`）：
+最后一条消息是 assistant、它至少有一段正文、所有正文段 `data-streaming` 都不是 `"true"`、
+文本连续 1.8 秒不变。两个坑写在代码注释里，也不再犯：
+- 不能用「回答条数增加」——豆包会虚拟化卸载滚出视口的旧消息，条数会不增反减；
+- 回车不等于发送（有时只往输入框插一个换行），所以优先点
+  `[data-testid="chat_input_send_button"]`，回车只兜底，发完还要校验输入框已清空。
+
+实测耗时：简单问答约 7~10 秒，带代码的详细回答约 22 秒，多轮追问约 10~20 秒。
+超时（默认 180s）时返回已拿到的部分并标 `truncated: true`，不丢掉已有内容。
+
+> 豆包是**单界面串行**执行，同一时刻只能跑一个任务（插件用文件锁保证）。
+> 会动你的豆包窗口，任务进行中别手动操作它。
+
+---
+
 ## 附：视频取用（`tools/video.mjs`）
 
 借用豆包 `video-extract` 技能的脚本，下载在线视频 + 自动转 mp3，**不消耗对话额度、不用开豆包 UI**：
@@ -248,6 +296,8 @@ node tools\archive.mjs
 | `页面提示：额度不足` | 豆包免费额度用完了，去客户端签到/等明天 |
 | 拿到 384×216 小图 | 原图升级那步没成功（预览没点开）。重跑一次；或看 `lib/bridge.mjs` 的 `openPreviewForKey` |
 | 冷启动后第一张图拿到的是上一张旧图 | 0.5.1 已修：刚启动/刚跳回会话时历史消息异步渲染，基线抓早了。现在会等图片数量稳定再抓基线，并在提交后二次采样 |
+| `doubao_chat` 返回 `消息没能发出去` | 输入框里还留着内容，说明发送按钮点不动（豆包改版或被弹层挡住）。看 `lib/bridge.mjs` 的 `submit()` |
+| `doubao_chat` 等到超时但页面上明明有答案 | 老版本用「回答条数增加」判新回答，长会话里旧消息被虚拟化卸载导致条数不增反减。`readLastAnswer()` 已改用「最后一轮」判据 |
 | 报 `找不到可执行脚本的 node` | 设环境变量 `DSH_NODE` 为真实 node 路径 |
 
 ---
@@ -255,10 +305,11 @@ node tools\archive.mjs
 ## 文件
 
 ```
-lib/bridge.mjs        CDP 驱动核心（连接/发消息/抓图/下载/原图升级）
-lib/index.js          cordis 插件壳：注册 doubao_paint / doubao_status
+lib/bridge.mjs        CDP 驱动核心（连接/发消息/抓图/下载/原图升级/对话）
+lib/index.js          cordis 插件壳：注册 doubao_paint / doubao_chat / doubao_status
 lib/resolve-node.mjs  在 Electron 里找真 node
 tools/paint.mjs       CLI（插件走子进程调它，也可手动用）
+tools/chat.mjs        对话 CLI（同上）
 cordis.patch.yml      bundle patch
 tests/plugin.test.mjs 离线测试（不启动豆包）
 ```

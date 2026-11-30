@@ -60,11 +60,11 @@ test('disabled 时不注册任何工具', () => {
   assert.equal(registered.length, 0)
 })
 
-test('apply 注册两个工具且形状合法', () => {
+test('apply 注册三个工具且形状合法', () => {
   const { ctx, registered } = fakeCtx()
   apply(ctx, {})
   const names = registered.map((d) => d.name)
-  assert.deepEqual(names, ['doubao_paint', 'doubao_status'])
+  assert.deepEqual(names, ['doubao_paint', 'doubao_chat', 'doubao_status'])
 
   for (const def of registered) {
     assert.equal(typeof def.description, 'string')
@@ -74,12 +74,41 @@ test('apply 注册两个工具且形状合法', () => {
     assert.equal(def.output.schema.type, 'object')
     assert.equal(typeof def.output.render, 'function')
     assert.equal(typeof def.execute, 'function')
-    // render 返回 DSH 认识的 content blocks
-    const blocks = def.output.render({}, { files: ['C:\\a.png'], urls: [], seconds: 1.2 })
-    assert.ok(Array.isArray(blocks))
-    assert.equal(blocks[0].type, 'text')
-    assert.equal(typeof blocks[0].text, 'string')
   }
+
+  const paint = registered.find((d) => d.name === 'doubao_paint')
+  const paintBlocks = paint.output.render({}, { files: ['C:\\a.png'], urls: [], seconds: 1.2 })
+  assert.ok(Array.isArray(paintBlocks))
+  assert.equal(paintBlocks[0].type, 'text')
+  assert.equal(typeof paintBlocks[0].text, 'string')
+
+  const chat = registered.find((d) => d.name === 'doubao_chat')
+  const chatBlocks = chat.output.render({}, { text: '水循环是……', seconds: 9.2, truncated: false })
+  assert.ok(Array.isArray(chatBlocks))
+  assert.equal(chatBlocks[0].type, 'text')
+  assert.match(chatBlocks[0].text, /水循环/)
+  // 截断时要能看出来
+  const cut = chat.output.render({}, { text: '半截', seconds: 180, truncated: true })
+  assert.match(cut[0].text, /截断/)
+})
+
+test('doubao_chat 参数必填 prompt，new_chat 默认不新开', () => {
+  const { ctx, registered } = fakeCtx()
+  apply(ctx, {})
+  const chat = registered.find((d) => d.name === 'doubao_chat')
+  assert.equal(chat.parameters.required[0], 'prompt')
+  assert.equal(chat.parameters.properties.prompt.type, 'string')
+  assert.equal(chat.parameters.properties.new_chat.type, 'boolean')
+  assert.equal(chat.parameters.properties.timeout_ms.type, 'number')
+})
+
+test('doubao_chat 拒绝空 prompt', async () => {
+  const { ctx, registered } = fakeCtx()
+  apply(ctx, {})
+  const chat = registered.find((d) => d.name === 'doubao_chat')
+  const exec = { agent: {}, signal: new AbortController().signal }
+  await assert.rejects(() => chat.execute({ prompt: '   ' }, exec), /prompt 不能为空/)
+  await assert.rejects(() => chat.execute({}, exec), /prompt 不能为空/)
 })
 
 test('doubao_paint 参数必填 prompt', () => {

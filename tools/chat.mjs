@@ -1,0 +1,112 @@
+#!/usr/bin/env node
+/**
+ * 豆包对话 · 命令行入口（也用于自测）
+ *
+ * 用法一（位置参数）：
+ *   node tools/chat.mjs "用一句话解释什么是水循环"
+ *   node tools/chat.mjs "继续展开第三点" --new-chat
+ *
+ * 用法二（JSON over stdin，插件调用这个，免去命令行转义问题）：
+ *   echo '{"prompt":"..."}' | node tools/chat.mjs --stdin-json --json
+ *
+ * 参数：
+ *   --prompt <text>  问题（也可作为位置参数）
+ *   --cdp <port>     CDP 端口（默认 9225）
+ *   --exe <path>     豆包主程序路径
+ *   --project <name> 归档到的项目名（默认不归档）
+ *   --new-chat       新开对话（默认复用固定会话，保持多轮上下文）
+ *   --timeout <ms>   等待超时（默认 180000）
+ *   --stdin-json     从 stdin 读 JSON 请求
+ *   --json           输出 JSON
+ */
+import { DoubaoBridge, DEFAULT_APP_EXE, DEFAULT_CDP_PORT } from '../lib/bridge.mjs'
+
+const argv = process.argv.slice(2)
+const positional = []
+const opts = { cdp: DEFAULT_CDP_PORT, exe: DEFAULT_APP_EXE, newChat: false, reuseSession: true, timeout: 180000, json: false, stdinJson: false }
+
+for (let i = 0; i < argv.length; i++) {
+  const a = argv[i]
+  switch (a) {
+    case '--prompt': opts.promptArg = argv[++i]; break
+    case '--cdp': opts.cdp = Number(argv[++i]); break
+    case '--exe': opts.exe = argv[++i]; break
+    case '--project': opts.project = argv[++i]; break
+    case '--new-chat': opts.newChat = true; break
+    case '--keep-session': opts.reuseSession = false; break
+    case '--timeout': opts.timeout = Number(argv[++i]); break
+    case '--stdin-json': opts.stdinJson = true; break
+    case '--json': opts.json = true; break
+    case '-h': case '--help':
+      console.log('用法: node tools/chat.mjs "<问题>" [--new-chat] [--json]')
+      console.log('   或: echo \'{"prompt":"..."}\' | node tools/chat.mjs --stdin-json --json')
+      process.exit(0)
+    default:
+      if (a.startsWith('--')) throw new Error('未知参数: ' + a)
+      positional.push(a)
+  }
+}
+
+let req = {
+  prompt: opts.promptArg || positional.join(' '),
+  newChat: opts.newChat,
+  timeoutMs: opts.timeout,
+  cdpPort: opts.cdp,
+  appExe: opts.exe,
+  projectName: opts.project,
+  reuseSession: opts.reuseSession,
+}
+
+if (opts.stdinJson) {
+  const chunks = []
+  for await (const c of process.stdin) chunks.push(c)
+  const raw = Buffer.concat(chunks).toString('utf8').trim()
+  if (raw) {
+    const j = JSON.parse(raw)
+    req = {
+      prompt: j.prompt ?? req.prompt,
+      newChat: j.newChat ?? req.newChat,
+      timeoutMs: j.timeoutMs ?? req.timeoutMs,
+      cdpPort: j.cdpPort ?? req.cdpPort,
+      appExe: j.appExe ?? req.appExe,
+      projectName: j.projectName ?? req.projectName,
+      reuseSession: j.reuseSession ?? req.reuseSession,
+    }
+  }
+}
+
+if (!req.prompt || !String(req.prompt).trim()) {
+  const msg = '缺少问题'
+  if (opts.json) console.log(JSON.stringify({ ok: false, error: msg }))
+  else console.error(msg + '。用法: node tools/chat.mjs "<问题>"')
+  process.exit(2)
+}
+
+const bridge = new DoubaoBridge({
+  port: Number(req.cdpPort) || DEFAULT_CDP_PORT,
+  appExe: req.appExe || DEFAULT_APP_EXE,
+  projectName: req.projectName,
+  reuseSession: req.reuseSession,
+})
+const started = Date.now()
+try {
+  await bridge.connect()
+  const res = await bridge.chat({
+    prompt: String(req.prompt),
+    newChat: req.newChat !== false,
+    timeoutMs: Number(req.timeoutMs) || 180000,
+  })
+  const ms = Date.now() - started
+  if (opts.json) {
+    console.log(JSON.stringify({ ok: true, ms, answer: res.answer, truncated: Boolean(res.truncated) }, null, 2))
+  } else {
+    console.log(res.answer)
+  }
+  process.exitCode = 0
+} catch (e) {
+  if (opts.json) console.log(JSON.stringify({ ok: false, error: String(e?.message || e) }, null, 2))
+  else console.error('❌ ' + (e?.message || e))
+  process.exitCode = 1
+} finally {
+  bridge.close()
+}

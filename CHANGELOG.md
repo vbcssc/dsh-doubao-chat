@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.6.0 — 2026-11-30
+
+### 新增
+
+- **`doubao_chat`：与豆包对话**。把问题转给本机豆包客户端，拿回它的文字回答。
+  - `lib/bridge.mjs` 新增 `chat()` / `readLastAnswer()` / `waitForAnswersStable()`。
+  - 新增 `tools/chat.mjs` 子进程入口（与 `paint.mjs` 同构，支持 `--stdin-json`）。
+  - 默认复用固定会话以延续上下文；`new_chat: true` 真正开新对话（且不改写固定会话记录）。
+  - 超时返回已生成的部分并标 `truncated: true`。
+
+### 修复
+
+- **`appExe` 默认路径改成 `E:\software\Doubao\app\Doubao.exe`**（原值
+  `D:\Doubao\app\Doubao.exe` 在本机不存在）。装到别处的用户请在配置里改。
+- **发送消息改用发送按钮**：`submit()` 优先点 `[data-testid="chat_input_send_button"]`，
+  回车只作兜底，并在发完后校验输入框已清空。实测回车在部分状态下只往 ProseMirror
+  插入换行，消息根本没发出去，调用方会白等 180 秒。生图路径同时受益。
+
+### 关于「新回答」判据（实测踩坑）
+
+- 不能用「回答条数增加」：豆包会虚拟化卸载滚出视口的旧消息，长会话里
+  `receive_message` 条数会从 4 掉到 3，差集判据永远等不到。
+  改为「最后一条 union_message 是 assistant + 所有正文段非流式 + 文本 1.8s 不变」。
+
 ## 0.5.1 — 2026-10-31
 
 ### 修复

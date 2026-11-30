@@ -1,7 +1,7 @@
 {
   "name": "dsh-doubao-painter",
-  "version": "0.5.1",
-  "description": "把本机豆包桌面客户端的生图能力接进 DeepSeek Harness：agent 一句 doubao_paint 就能让豆包出图，并直接拿到无水印高清原图。基于 CDP 驱动，不需要逆向接口、不需要额外 API Key、不产生去水印成本。",
+  "version": "0.6.0",
+  "description": "把本机豆包桌面客户端接进 DeepSeek Harness：doubao_paint 让豆包出图并直接拿到无水印高清原图，doubao_chat 把问题转给豆包拿回文字回答。基于 CDP 驱动，不需要逆向接口、不需要额外 API Key。",
   "keywords": [
     "dsh",
     "dsh-plugin",
@@ -10,6 +10,8 @@
     "豆包",
     "text-to-image",
     "image-generation",
+    "chat",
+    "llm",
     "seedream",
     "cdp"
   ],
@@ -28,6 +30,7 @@
   ],
   "scripts": {
     "paint": "node tools/paint.mjs",
+    "chat": "node tools/chat.mjs",
     "test": "node --test tests/plugin.test.mjs"
   },
   "engines": {
