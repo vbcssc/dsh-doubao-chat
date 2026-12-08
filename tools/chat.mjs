@@ -4,13 +4,15 @@
  *
  * 用法一（位置参数）：
  *   node tools/chat.mjs "用一句话解释什么是水循环"
+ *   node tools/chat.mjs "总结这份文档的要点" --file "C:\path\report.pdf"
  *   node tools/chat.mjs "继续展开第三点" --new-chat
  *
  * 用法二（JSON over stdin，插件调用这个，免去命令行转义问题）：
- *   echo '{"prompt":"..."}' | node tools/chat.mjs --stdin-json --json
+ *   echo '{"prompt":"...","files":["C:\\report.pdf"]}' | node tools/chat.mjs --stdin-json --json
  *
  * 参数：
  *   --prompt <text>  问题（也可作为位置参数）
+ *   --file <path>    随问题上传的文件（可重复，支持 PDF/Word/Excel/PPT/MD/TXT/图片等）
  *   --cdp <port>     CDP 端口（默认 9225）
  *   --exe <path>     豆包主程序路径
  *   --project <name> 归档到的项目名（默认不归档）
@@ -23,12 +25,13 @@ import { DoubaoBridge, DEFAULT_APP_EXE, DEFAULT_CDP_PORT } from '../lib/bridge.m
 
 const argv = process.argv.slice(2)
 const positional = []
-const opts = { cdp: DEFAULT_CDP_PORT, exe: DEFAULT_APP_EXE, newChat: false, reuseSession: true, timeout: 180000, json: false, stdinJson: false }
+const opts = { cdp: DEFAULT_CDP_PORT, exe: DEFAULT_APP_EXE, newChat: false, reuseSession: true, timeout: 180000, json: false, stdinJson: false, files: [] }
 
 for (let i = 0; i < argv.length; i++) {
   const a = argv[i]
   switch (a) {
     case '--prompt': opts.promptArg = argv[++i]; break
+    case '--file': opts.files.push(argv[++i]); break
     case '--cdp': opts.cdp = Number(argv[++i]); break
     case '--exe': opts.exe = argv[++i]; break
     case '--project': opts.project = argv[++i]; break
@@ -38,8 +41,8 @@ for (let i = 0; i < argv.length; i++) {
     case '--stdin-json': opts.stdinJson = true; break
     case '--json': opts.json = true; break
     case '-h': case '--help':
-      console.log('用法: node tools/chat.mjs "<问题>" [--new-chat] [--json]')
-      console.log('   或: echo \'{"prompt":"..."}\' | node tools/chat.mjs --stdin-json --json')
+      console.log('用法: node tools/chat.mjs "<问题>" [--file 文件] [--new-chat] [--json]')
+      console.log('   或: echo \'{"prompt":"...","files":["C:\\\\a.pdf"]}\' | node tools/chat.mjs --stdin-json --json')
       process.exit(0)
     default:
       if (a.startsWith('--')) throw new Error('未知参数: ' + a)
@@ -49,6 +52,7 @@ for (let i = 0; i < argv.length; i++) {
 
 let req = {
   prompt: opts.promptArg || positional.join(' '),
+  files: opts.files,
   newChat: opts.newChat,
   timeoutMs: opts.timeout,
   cdpPort: opts.cdp,
@@ -65,6 +69,7 @@ if (opts.stdinJson) {
     const j = JSON.parse(raw)
     req = {
       prompt: j.prompt ?? req.prompt,
+      files: j.files ?? j.file ?? req.files,
       newChat: j.newChat ?? req.newChat,
       timeoutMs: j.timeoutMs ?? req.timeoutMs,
       cdpPort: j.cdpPort ?? req.cdpPort,
@@ -93,13 +98,15 @@ try {
   await bridge.connect()
   const res = await bridge.chat({
     prompt: String(req.prompt),
+    files: Array.isArray(req.files) ? req.files.filter(Boolean) : [],
     newChat: req.newChat !== false,
     timeoutMs: Number(req.timeoutMs) || 180000,
   })
   const ms = Date.now() - started
   if (opts.json) {
-    console.log(JSON.stringify({ ok: true, ms, answer: res.answer, truncated: Boolean(res.truncated) }, null, 2))
+    console.log(JSON.stringify({ ok: true, ms, answer: res.answer, attached: res.attached || 0, truncated: Boolean(res.truncated) }, null, 2))
   } else {
+    if (res.attached) console.error(`[附件] 已挂上 ${res.attached} 个文件`)
     console.log(res.answer)
   }
   process.exitCode = 0

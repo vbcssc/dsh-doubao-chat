@@ -90,6 +90,9 @@ test('apply 注册三个工具且形状合法', () => {
   // 截断时要能看出来
   const cut = chat.output.render({}, { text: '半截', seconds: 180, truncated: true })
   assert.match(cut[0].text, /截断/)
+  // 带附件时在标题里报出数量
+  const withFile = chat.output.render({}, { text: '读完了', seconds: 12, attached: 2 })
+  assert.match(withFile[0].text, /2 个附件/)
 })
 
 test('doubao_chat 参数必填 prompt，new_chat 默认不新开', () => {
@@ -100,6 +103,8 @@ test('doubao_chat 参数必填 prompt，new_chat 默认不新开', () => {
   assert.equal(chat.parameters.properties.prompt.type, 'string')
   assert.equal(chat.parameters.properties.new_chat.type, 'boolean')
   assert.equal(chat.parameters.properties.timeout_ms.type, 'number')
+  assert.equal(chat.parameters.properties.files.type, 'array')
+  assert.equal(chat.parameters.properties.files.items.type, 'string')
 })
 
 test('doubao_chat 拒绝空 prompt', async () => {
@@ -109,6 +114,21 @@ test('doubao_chat 拒绝空 prompt', async () => {
   const exec = { agent: {}, signal: new AbortController().signal }
   await assert.rejects(() => chat.execute({ prompt: '   ' }, exec), /prompt 不能为空/)
   await assert.rejects(() => chat.execute({}, exec), /prompt 不能为空/)
+})
+
+test('doubao_chat 拒绝相对路径与不存在的文件', async () => {
+  const { ctx, registered } = fakeCtx()
+  apply(ctx, {})
+  const chat = registered.find((d) => d.name === 'doubao_chat')
+  const exec = { agent: {}, signal: new AbortController().signal }
+  await assert.rejects(
+    () => chat.execute({ prompt: 'x', files: ['relative.pdf'] }, exec),
+    /绝对路径/,
+  )
+  await assert.rejects(
+    () => chat.execute({ prompt: 'x', files: ['C:\\definitely-not-here\\nope.pdf'] }, exec),
+    /文件不存在/,
+  )
 })
 
 test('doubao_paint 参数必填 prompt', () => {

@@ -4,6 +4,7 @@
 
 - **出图**：agent 一句话 `doubao_paint`，豆包在后台出图，**直接拿回无水印高清原图**
 - **对话**：agent 一句话 `doubao_chat`，把问题转给豆包，拿回它的文字回答
+- **传文件**：`doubao_chat` 可以带附件（PDF/Word/Excel/PPT/代码/图片/音视频），让豆包读文件后回答
 
 - 不逆向豆包私有接口
 - 不需要火山方舟 API Key、不按张付费
@@ -168,6 +169,40 @@ node tools\chat.mjs "继续展开第三点" --json          # 复用固定会话
 node tools\chat.mjs "它为什么叫这个名字" --new-chat  # 新开对话，不带上文
 ```
 
+### 传文件给豆包
+
+给 `files` 一组本地绝对路径，豆包会先读文件再回答——总结报告、提取表格要点、
+对比两份合同、让人读代码文件都行。**可以一次传多个**。
+
+```
+agent → doubao_chat({
+  prompt: "对比这两份合同，指出金额、交付日期和违约责任的差异",
+  files: ["C:\\contracts\\A.txt", "C:\\contracts\\B.txt"],
+  new_chat: true
+})
+     ← { text: "合同 A 与合同 B 差异对比……", attached: 2, seconds: 14.1 }
+```
+
+```powershell
+node tools\chat.mjs "这份简报的营收和毛利率是多少" --file "C:\path\季度简报.pdf" --json
+```
+
+支持的类型（取自聊天页 `input[type=file]` 的 `accept`）：
+
+| 类别 | 扩展名 |
+|---|---|
+| 文档 | `.pdf` `.docx` `.doc` `.md` `.txt` `.epub` `.mobi` |
+| 表格 | `.xlsx` `.xls` `.csv` |
+| 演示 | `.pptx` `.ppt` |
+| 图片 | `.png` `.jpg` `.jpeg` `.webp` |
+| 音视频 | `.mp3` `.wav` `.m4a` `.wma` `.aac` `.ogg` `.amr` `.flac` `.aiff` `.ac3` |
+| 代码 | `.py` `.java` `.js` `.ts` `.c` `.cpp`（走「上传」弹层里的另一个 input） |
+
+实现要点：聊天页有**两个**隐藏的 `input[type=file]`——输入区那个收文档/图片/音视频，
+「上传」弹层那个额外收代码文件。所以 `attachFiles()` 按文件扩展名与 `accept` 的重合度
+挑最合适的那个，不盲取第一个。传完以 `[data-testid="attachment_file_item"]` 数量增加
+作为「已到服务端」的判据（卡片上会显示「文件名 / 类型 · 大小」）。
+
 **会话语义**（与生图相反，别搞混）：
 
 | | `doubao_paint` | `doubao_chat` |
@@ -179,13 +214,16 @@ node tools\chat.mjs "它为什么叫这个名字" --new-chat  # 新开对话，�
 `~/.dsh/doubao-session.json`，所以下一条默认调用仍然回到原来的固定会话。
 
 **完成判据**（`lib/bridge.mjs` 的 `readLastAnswer` + `chat`）：
-最后一条消息是 assistant、它至少有一段正文、所有正文段 `data-streaming` 都不是 `"true"`、
-文本连续 1.8 秒不变。两个坑写在代码注释里，也不再犯：
+最后一条 assistant 至少有一段正文、所有正文段 `data-streaming` 都不是 `"true"`、
+文本与提问前不同且连续 1.8 秒不变。三个坑写在代码注释里，也不再犯：
 - 不能用「回答条数增加」——豆包会虚拟化卸载滚出视口的旧消息，条数会不增反减；
 - 回车不等于发送（有时只往输入框插一个换行），所以优先点
-  `[data-testid="chat_input_send_button"]`，回车只兜底，发完还要校验输入框已清空。
+  `[data-testid="chat_input_send_button"]`，回车只兜底，发完还要校验输入框已清空；
+- 不能要求「最后一条消息是 assistant」——传附件时附件会作为独立的 user 消息排在
+  回答之后（实测顺序：附件 → 问题 → 回答 → 附件），那样判据会永远不成立、白等到超时。
 
-实测耗时：简单问答约 7~10 秒，带代码的详细回答约 22 秒，多轮追问约 10~20 秒。
+实测耗时：简单问答约 7~10 秒，带代码的详细回答约 22 秒，多轮追问约 10~20 秒，
+带附件（单个 PDF/两个 txt）约 10~14 秒。
 超时（默认 180s）时返回已拿到的部分并标 `truncated: true`，不丢掉已有内容。
 
 > 豆包是**单界面串行**执行，同一时刻只能跑一个任务（插件用文件锁保证）。
@@ -297,7 +335,9 @@ node tools\archive.mjs
 | 拿到 384×216 小图 | 原图升级那步没成功（预览没点开）。重跑一次；或看 `lib/bridge.mjs` 的 `openPreviewForKey` |
 | 冷启动后第一张图拿到的是上一张旧图 | 0.5.1 已修：刚启动/刚跳回会话时历史消息异步渲染，基线抓早了。现在会等图片数量稳定再抓基线，并在提交后二次采样 |
 | `doubao_chat` 返回 `消息没能发出去` | 输入框里还留着内容，说明发送按钮点不动（豆包改版或被弹层挡住）。看 `lib/bridge.mjs` 的 `submit()` |
-| `doubao_chat` 等到超时但页面上明明有答案 | 老版本用「回答条数增加」判新回答，长会话里旧消息被虚拟化卸载导致条数不增反减。`readLastAnswer()` 已改用「最后一轮」判据 |
+| `doubao_chat` 等到超时但页面上明明有答案 | 老版本用「回答条数增加」判新回答，长会话里旧消息被虚拟化卸载导致条数不增反减。`readLastAnswer()` 已改用「最后一条 assistant」判据 |
+| `doubao_chat` 报 `文件没能挂到输入框` | 格式不在 `accept` 里，或上传超时。先用 `doubao_status` 确认 CDP 在线；代码文件走的是「上传」弹层里的另一个 input，`attachFiles()` 会自己挑 |
+| `doubao_chat` 带附件时超时，但页面已有答案 | 旧版要求「最后一条消息是 assistant」，而附件会排在回答之后。`readLastAnswer()` 已去掉这个要求（0.7.0） |
 | 报 `找不到可执行脚本的 node` | 设环境变量 `DSH_NODE` 为真实 node 路径 |
 
 ---
@@ -305,11 +345,11 @@ node tools\archive.mjs
 ## 文件
 
 ```
-lib/bridge.mjs        CDP 驱动核心（连接/发消息/抓图/下载/原图升级/对话）
+lib/bridge.mjs        CDP 驱动核心（连接/发消息/抓图/下载/原图升级/对话/上传附件）
 lib/index.js          cordis 插件壳：注册 doubao_paint / doubao_chat / doubao_status
 lib/resolve-node.mjs  在 Electron 里找真 node
 tools/paint.mjs       CLI（插件走子进程调它，也可手动用）
-tools/chat.mjs        对话 CLI（同上）
+tools/chat.mjs        对话 CLI（同上，支持 --file 传附件）
 cordis.patch.yml      bundle patch
 tests/plugin.test.mjs 离线测试（不启动豆包）
 ```

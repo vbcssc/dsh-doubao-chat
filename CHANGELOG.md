@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.7.0 — 2026-12-08
+
+### 新增
+
+- **`doubao_chat` 可以传文件**：`files` 接收一组本地绝对路径，豆包先读文件再回答。
+  支持 PDF / Word / Excel / PPT / MD / TXT / CSV / EPUB、图片、音视频，以及
+  py/java/js/ts/c/cpp 代码文件；可一次传多个。命令行对应 `--file`。
+  - `lib/bridge.mjs` 新增 `attachFiles()` / `countAttachments()`；`attachImages()` 改为转发。
+  - 按文件扩展名与 `accept` 的重合度挑选上传入口——聊天页有两个隐藏的
+    `input[type=file]`，代码文件只有「上传」弹层那个收，不能盲取第一个。
+  - 以 `[data-testid="attachment_file_item"]` 数量增加作为「已到服务端」判据。
+  - 返回新增 `attached`（实际挂上的附件数），`render` 会把它写进标题。
+
+### 修复
+
+- **带附件提问会超时**：旧判据要求「最后一条 union_message 是 assistant」，
+  但上传附件时附件会作为独立的 user 消息排在回答之后（实测顺序 附件 → 问题 → 回答 → 附件），
+  导致 `settled` 永远为 false、白等 180 秒。`readLastAnswer()` 改为只看最后一条
+  assistant 自身是否写完，新回答由「文本与提问前不同」区分。
+
 ## 0.6.0 — 2026-11-30
 
 ### 新增
