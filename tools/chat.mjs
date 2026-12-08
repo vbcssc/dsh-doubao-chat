@@ -5,7 +5,7 @@
  * 用法一（位置参数）：
  *   node tools/chat.mjs "用一句话解释什么是水循环"
  *   node tools/chat.mjs "总结这份文档的要点" --file "C:\path\report.pdf"
- *   node tools/chat.mjs "继续展开第三点" --new-chat
+ *   node tools/chat.mjs "继续展开第三点" --session 日报
  *
  * 用法二（JSON over stdin，插件调用这个，免去命令行转义问题）：
  *   echo '{"prompt":"...","files":["C:\\report.pdf"]}' | node tools/chat.mjs --stdin-json --json
@@ -16,7 +16,7 @@
  *   --cdp <port>     CDP 端口（默认 9225）
  *   --exe <path>     豆包主程序路径
  *   --project <name> 归档到的项目名（默认不归档）
- *   --new-chat       新开对话（默认复用固定会话，保持多轮上下文）
+ *   --session <name|id> 在指定会话里问（名称或 id）；不给就新开一个会话
  *   --timeout <ms>   等待超时（默认 180000）
  *   --stdin-json     从 stdin 读 JSON 请求
  *   --json           输出 JSON
@@ -25,7 +25,7 @@ import { DoubaoBridge, DEFAULT_APP_EXE, DEFAULT_CDP_PORT } from '../lib/bridge.m
 
 const argv = process.argv.slice(2)
 const positional = []
-const opts = { cdp: DEFAULT_CDP_PORT, exe: DEFAULT_APP_EXE, newChat: false, reuseSession: true, timeout: 180000, json: false, stdinJson: false, files: [] }
+const opts = { cdp: DEFAULT_CDP_PORT, exe: DEFAULT_APP_EXE, reuseSession: true, timeout: 180000, json: false, stdinJson: false, files: [] }
 
 for (let i = 0; i < argv.length; i++) {
   const a = argv[i]
@@ -36,13 +36,13 @@ for (let i = 0; i < argv.length; i++) {
     case '--cdp': opts.cdp = Number(argv[++i]); break
     case '--exe': opts.exe = argv[++i]; break
     case '--project': opts.project = argv[++i]; break
-    case '--new-chat': opts.newChat = true; break
     case '--keep-session': opts.reuseSession = false; break
     case '--timeout': opts.timeout = Number(argv[++i]); break
     case '--stdin-json': opts.stdinJson = true; break
     case '--json': opts.json = true; break
     case '-h': case '--help':
-      console.log('用法: node tools/chat.mjs "<问题>" [--session 名称或id] [--file 文件] [--new-chat] [--json]')
+      console.log('用法: node tools/chat.mjs "<问题>" [--session 名称或id] [--file 文件] [--json]')
+      console.log('     不给 --session 就新开一个会话；给会话名/id 就在那个会话里问')
       console.log('   或: echo \'{"prompt":"...","session":"日报"}\' | node tools/chat.mjs --stdin-json --json')
       process.exit(0)
     default:
@@ -55,7 +55,6 @@ let req = {
   prompt: opts.promptArg || positional.join(' '),
   files: opts.files,
   session: opts.session,
-  newChat: opts.newChat,
   timeoutMs: opts.timeout,
   cdpPort: opts.cdp,
   appExe: opts.exe,
@@ -73,7 +72,6 @@ if (opts.stdinJson) {
       prompt: j.prompt ?? req.prompt,
       files: j.files ?? j.file ?? req.files,
       session: j.session ?? req.session,
-      newChat: j.newChat ?? req.newChat,
       timeoutMs: j.timeoutMs ?? req.timeoutMs,
       cdpPort: j.cdpPort ?? req.cdpPort,
       appExe: j.appExe ?? req.appExe,
@@ -103,7 +101,6 @@ try {
     prompt: String(req.prompt),
     files: Array.isArray(req.files) ? req.files.filter(Boolean) : [],
     session: req.session ? String(req.session) : undefined,
-    newChat: req.newChat !== false,
     timeoutMs: Number(req.timeoutMs) || 180000,
   })
   const ms = Date.now() - started

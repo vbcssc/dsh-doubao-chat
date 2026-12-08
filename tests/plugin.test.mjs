@@ -64,11 +64,11 @@ test('disabled 时不注册任何工具', () => {
   assert.equal(registered.length, 0)
 })
 
-test('apply 注册四个工具且形状合法', () => {
+test('apply 注册三个工具且形状合法', () => {
   const { ctx, registered } = fakeCtx()
   apply(ctx, {})
   const names = registered.map((d) => d.name)
-  assert.deepEqual(names, ['doubao_paint', 'doubao_chat', 'doubao_new_chat', 'doubao_status'])
+  assert.deepEqual(names, ['doubao_paint', 'doubao_chat', 'doubao_status'])
 
   for (const def of registered) {
     assert.equal(typeof def.description, 'string')
@@ -99,13 +99,12 @@ test('apply 注册四个工具且形状合法', () => {
   assert.match(withFile[0].text, /2 个附件/)
 })
 
-test('doubao_chat 参数必填 prompt，new_chat 默认不新开', () => {
+test('doubao_chat 参数：必填 prompt，可选 session/files/timeout_ms', () => {
   const { ctx, registered } = fakeCtx()
   apply(ctx, {})
   const chat = registered.find((d) => d.name === 'doubao_chat')
   assert.equal(chat.parameters.required[0], 'prompt')
   assert.equal(chat.parameters.properties.prompt.type, 'string')
-  assert.equal(chat.parameters.properties.new_chat.type, 'boolean')
   assert.equal(chat.parameters.properties.timeout_ms.type, 'number')
   assert.equal(chat.parameters.properties.files.type, 'array')
   assert.equal(chat.parameters.properties.files.items.type, 'string')
@@ -175,30 +174,13 @@ test('doubao_status 返回结构化状态且不抛错', async () => {
   assert.ok(r.hint.length > 0)
 })
 
-test('doubao_new_chat 必填 name，拒绝空 name', async () => {
-  const { ctx, registered } = fakeCtx()
-  apply(ctx, {})
-  const tool = registered.find((d) => d.name === 'doubao_new_chat')
-  assert.ok(tool, '应注册 doubao_new_chat')
-  assert.deepEqual(tool.parameters.required, ['name'])
-  assert.equal(tool.parameters.properties.name.type, 'string')
-
-  const exec = { agent: {}, signal: new AbortController().signal }
-  await assert.rejects(() => tool.execute({ name: '   ' }, exec), /name 不能为空/)
-  await assert.rejects(() => tool.execute({}, exec), /name 不能为空/)
-})
-
-test('doubao_chat 的 session 参数存在，且与 new_chat 互斥', async () => {
+test('doubao_chat 只有 session 一个会话入口，没有 new_chat 参数', () => {
   const { ctx, registered } = fakeCtx()
   apply(ctx, {})
   const chat = registered.find((d) => d.name === 'doubao_chat')
   assert.equal(chat.parameters.properties.session.type, 'string')
-
-  const exec = { agent: {}, signal: new AbortController().signal }
-  await assert.rejects(
-    () => chat.execute({ prompt: 'x', session: '日报', new_chat: true }, exec),
-    /不能同时用/,
-  )
+  assert.equal(chat.parameters.properties.new_chat, undefined, 'new_chat 参数应已移除')
+  assert.equal(registered.find((d) => d.name === 'doubao_new_chat'), undefined, 'doubao_new_chat 工具应已移除')
 })
 
 test('doubao_chat render 报告会话名与重命名结果', () => {

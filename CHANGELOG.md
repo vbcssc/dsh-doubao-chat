@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.9.0 — 2026-12-09
+
+### 变更（不兼容）
+
+- **`doubao_chat` 只用 `session` 一个会话入口**，删掉 `doubao_new_chat` 工具和 `new_chat` 参数：
+  - 不传 `session`（或传 null）→ **新开一个会话**，不带任何上文；返回里回填 `session_id`
+  - 传已用过的名字 → 回到那个会话，延续上下文
+  - 传没用过的名字 → 新建会话并把它设为豆包里的标题
+  - 传纯数字 → 当作 conversation id
+- 默认行为从「复用固定会话」变成「每次新建」。需要连续追问就显式传同一个 `session`。
+- 生图的固定会话（`~/.dsh/doubao-session.json`）不受影响，对话不再读写它。
+
+### 删除
+
+- 工具 `doubao_new_chat`、参数 `new_chat`、命令行 `--new-chat`、`tools/new-chat.mjs`。
+
 ## 0.8.0 — 2026-12-09
 
 ### 新增
