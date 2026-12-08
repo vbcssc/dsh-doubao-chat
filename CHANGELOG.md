@@ -9,8 +9,9 @@
   - 名称 → id 映射存在 `~/.dsh/doubao-sessions.json`。
   - 豆包的会话 id 要等第一条消息发出后才生成，所以 `doubao_new_chat` 只开空白会话
     并登记名字、返回 `session_id: null`；第一次用这个名字发消息时绑定真实 id。
-  - 绑定成功时把豆包界面里的会话标题也改成这个名字（会话头部
-    `[data-testid="editable_conversation_name"]`）。改标题失败不让提问失败，
+  - 绑定成功时把豆包界面里的会话标题也改成这个名字（点会话头部的
+    `editable_conversation_name` 打开 `edit_conversation_dialog`，用原生 setter 写入
+    `edit_conversation_dialog_name_input` 再点确定）。改标题失败不让提问失败，
     但返回 `renamed: false` 明确标出。
   - `session` 与 `new_chat` 互斥，同时传会报错。
   - `tools/new-chat.mjs` 提供命令行入口（`--name` / `--stdin-json`）。
@@ -26,6 +27,14 @@
   用「URL 里没有 conversation id」作为成功判据，失败返回 false；五个调用点
   （`chat` / `ensureSession` / `generate` / `batchGenerate` / `newChatInProject` 兜底）
   全部校验返回值，换不到新对话就抛错中止，绝不往旧会话发消息或出图。
+
+### 验证（真实豆包）
+
+- `doubao_new_chat 测试会话` → 映射表登记，`session_id: null`
+- 首次 `chat --session 测试会话` → 绑定 id；`renamed` 一开始误报 false，原因是标题异步更新、
+  读回太早，加重试后为 true
+- 改名后再确认：头部标题与侧边栏都显示用户给的名字
+- 同一 session 连续追问，上下文正确延续；`sessionName` 每次都能回报
 
 ## 0.7.0 — 2026-12-08
 
