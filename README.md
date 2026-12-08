@@ -5,6 +5,7 @@
 - **出图**：agent 一句话 `doubao_paint`，豆包在后台出图，**直接拿回无水印高清原图**
 - **对话**：agent 一句话 `doubao_chat`，把问题转给豆包，拿回它的文字回答
 - **传文件**：`doubao_chat` 可以带附件（PDF/Word/Excel/PPT/代码/图片/音视频），让豆包读文件后回答
+- **命名会话**：`doubao_new_chat` 建一个带名字的会话，之后用 `session` 名称或 id 一直问下去
 
 - 不逆向豆包私有接口
 - 不需要火山方舟 API Key、不按张付费
@@ -203,15 +204,47 @@ node tools\chat.mjs "这份简报的营收和毛利率是多少" --file "C:\path
 挑最合适的那个，不盲取第一个。传完以 `[data-testid="attachment_file_item"]` 数量增加
 作为「已到服务端」的判据（卡片上会显示「文件名 / 类型 · 大小」）。
 
+### 命名会话（`doubao_new_chat` + `session`）
+
+需要「同一件事连着问好几轮」时，给会话起个名字，比靠固定会话更清楚：
+
+```
+agent → doubao_new_chat({ name: "合同审查" })
+     ← { name: "合同审查", session_id: null }
+
+agent → doubao_chat({ prompt: "先看违约责任", session: "合同审查" })
+agent → doubao_chat({ prompt: "那金额条款呢", session: "合同审查" })   # 同一会话，带上下文
+agent → doubao_chat({ prompt: "换个话题", session: "38459318052612866" })  # 也可以直接用 id
+```
+
+两个工具分开是因为**豆包的会话 id 要等第一条消息发出后才生成**：新建时 URL 还是
+`chrome://doubao-chat/chat`，没有 id。所以 `doubao_new_chat` 只开空白会话并登记名字、
+返回 `session_id: null`；第一次用这个名字发消息时才绑定真实 id。
+
+名字与 id 的对应存在 `~/.dsh/doubao-sessions.json`：
+
+```json
+{ "sessions": { "合同审查": { "id": "38459318052612866", "at": "2026-12-08T23:50:00.000Z" } } }
+```
+
+绑定成功时，还会把豆包界面里的会话标题改成这个名字（会话头部的
+`[data-testid="editable_conversation_name"]`，点一下进编辑态）。这样切回豆包时
+在侧边栏也能一眼认出来。改标题失败不会让这次提问失败——消息已经发出去了——
+但返回里 `renamed: false` 会明确标出来。
+
+`session` 与 `new_chat` 互斥：前者指定一个具名会话，后者开一个匿名会话。
+
 **会话语义**（与生图相反，别搞混）：
 
 | | `doubao_paint` | `doubao_chat` |
 |---|---|---|
 | 默认 | 复用固定会话（避免列表刷屏） | 复用固定会话（**延续上下文**） |
 | 要新对话 | `newChatPerTask: true`，但被 `reuseSession` 覆盖成复用 | `new_chat: true`，**真的**开新对话 |
+| 要指定会话 | 不支持 | `session: "名称或id"` |
 
 `doubao_chat` 的 `new_chat` 是一次性隔离提问：它不会改写
 `~/.dsh/doubao-session.json`，所以下一条默认调用仍然回到原来的固定会话。
+`session` 同样不改写这个固定记录。
 
 **完成判据**（`lib/bridge.mjs` 的 `readLastAnswer` + `chat`）：
 最后一条 assistant 至少有一段正文、所有正文段 `data-streaming` 都不是 `"true"`、
@@ -338,6 +371,8 @@ node tools\archive.mjs
 | `doubao_chat` 等到超时但页面上明明有答案 | 老版本用「回答条数增加」判新回答，长会话里旧消息被虚拟化卸载导致条数不增反减。`readLastAnswer()` 已改用「最后一条 assistant」判据 |
 | `doubao_chat` 报 `文件没能挂到输入框` | 格式不在 `accept` 里，或上传超时。先用 `doubao_status` 确认 CDP 在线；代码文件走的是「上传」弹层里的另一个 input，`attachFiles()` 会自己挑 |
 | `doubao_chat` 带附件时超时，但页面已有答案 | 旧版要求「最后一条消息是 assistant」，而附件会排在回答之后。`readLastAnswer()` 已去掉这个要求（0.7.0） |
+| `new_chat: true` 却把消息发进了旧会话 | 旧版 `newChat()` 点击失败时 URL 不变，无法区分「本来就是新对话」和「点击没生效」，两种情况都返回成功。0.8.0 改为 `Page.navigate` 到无 id 的聊天页并校验 conversationId，换不到就抛错中止 |
+| 会话标题没改成 `session` 的名字 | 重命名走会话头部的 `editable_conversation_name`，豆包改版可能失效。消息本身已发出，返回里 `renamed: false` 会标出来；用 id 继续访问不受影响 |
 | 报 `找不到可执行脚本的 node` | 设环境变量 `DSH_NODE` 为真实 node 路径 |
 
 ---
@@ -345,11 +380,12 @@ node tools\archive.mjs
 ## 文件
 
 ```
-lib/bridge.mjs        CDP 驱动核心（连接/发消息/抓图/下载/原图升级/对话/上传附件）
-lib/index.js          cordis 插件壳：注册 doubao_paint / doubao_chat / doubao_status
+lib/bridge.mjs        CDP 驱动核心（连接/发消息/抓图/下载/原图升级/对话/上传附件/会话映射）
+lib/index.js          cordis 插件壳：注册 doubao_paint / doubao_chat / doubao_new_chat / doubao_status
 lib/resolve-node.mjs  在 Electron 里找真 node
 tools/paint.mjs       CLI（插件走子进程调它，也可手动用）
-tools/chat.mjs        对话 CLI（同上，支持 --file 传附件）
+tools/chat.mjs        对话 CLI（同上，支持 --file 传附件、--session 指定会话）
+tools/new-chat.mjs    新建命名会话 CLI
 cordis.patch.yml      bundle patch
 tests/plugin.test.mjs 离线测试（不启动豆包）
 ```

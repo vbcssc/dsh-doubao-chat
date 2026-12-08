@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.8.0 — 2026-12-09
+
+### 新增
+
+- **命名会话**：新工具 `doubao_new_chat({ name })`，配合 `doubao_chat` 的 `session`
+  参数（会话名称或豆包 conversation id）固定在一个会话里连续提问。
+  - 名称 → id 映射存在 `~/.dsh/doubao-sessions.json`。
+  - 豆包的会话 id 要等第一条消息发出后才生成，所以 `doubao_new_chat` 只开空白会话
+    并登记名字、返回 `session_id: null`；第一次用这个名字发消息时绑定真实 id。
+  - 绑定成功时把豆包界面里的会话标题也改成这个名字（会话头部
+    `[data-testid="editable_conversation_name"]`）。改标题失败不让提问失败，
+    但返回 `renamed: false` 明确标出。
+  - `session` 与 `new_chat` 互斥，同时传会报错。
+  - `tools/new-chat.mjs` 提供命令行入口（`--name` / `--stdin-json`）。
+
+### 修复
+
+- **`new_chat: true` 偶发仍用旧会话**：`newChat()` 原来靠点侧边栏「新对话」按钮 +
+  等 `location.href` 变化判断，点击失败（弹层遮挡、界面改版后选择器失效）时 URL 不变，
+  而它把「本来就是新对话」和「点击没生效」当成同一件事，两种情况都返回成功；
+  `chat()` 也没校验，于是继续往旧会话发消息。
+  实测复现：拦住按钮点击后 `newChat()` 返回 true、耗时 20 秒、`conversationId` 停在原会话。
+  现在改为 `Page.navigate` 到 `chrome://doubao-chat/chat`（豆包「新对话」的真实地址），
+  用「URL 里没有 conversation id」作为成功判据，失败返回 false；五个调用点
+  （`chat` / `ensureSession` / `generate` / `batchGenerate` / `newChatInProject` 兜底）
+  全部校验返回值，换不到新对话就抛错中止，绝不往旧会话发消息或出图。
+
 ## 0.7.0 — 2026-12-08
 
 ### 新增

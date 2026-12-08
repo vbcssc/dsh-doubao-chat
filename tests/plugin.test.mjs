@@ -7,7 +7,11 @@
  */
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import { apply, resolveConfig, inject, name } from '../lib/index.js'
+import { DoubaoBridge } from '../lib/bridge.mjs'
 
 function fakeCtx() {
   const registered = []
@@ -60,11 +64,11 @@ test('disabled 时不注册任何工具', () => {
   assert.equal(registered.length, 0)
 })
 
-test('apply 注册三个工具且形状合法', () => {
+test('apply 注册四个工具且形状合法', () => {
   const { ctx, registered } = fakeCtx()
   apply(ctx, {})
   const names = registered.map((d) => d.name)
-  assert.deepEqual(names, ['doubao_paint', 'doubao_chat', 'doubao_status'])
+  assert.deepEqual(names, ['doubao_paint', 'doubao_chat', 'doubao_new_chat', 'doubao_status'])
 
   for (const def of registered) {
     assert.equal(typeof def.description, 'string')
@@ -169,4 +173,73 @@ test('doubao_status 返回结构化状态且不抛错', async () => {
   assert.equal(r.appExeExists, false)
   assert.equal(typeof r.hint, 'string')
   assert.ok(r.hint.length > 0)
+})
+
+test('doubao_new_chat 必填 name，拒绝空 name', async () => {
+  const { ctx, registered } = fakeCtx()
+  apply(ctx, {})
+  const tool = registered.find((d) => d.name === 'doubao_new_chat')
+  assert.ok(tool, '应注册 doubao_new_chat')
+  assert.deepEqual(tool.parameters.required, ['name'])
+  assert.equal(tool.parameters.properties.name.type, 'string')
+
+  const exec = { agent: {}, signal: new AbortController().signal }
+  await assert.rejects(() => tool.execute({ name: '   ' }, exec), /name 不能为空/)
+  await assert.rejects(() => tool.execute({}, exec), /name 不能为空/)
+})
+
+test('doubao_chat 的 session 参数存在，且与 new_chat 互斥', async () => {
+  const { ctx, registered } = fakeCtx()
+  apply(ctx, {})
+  const chat = registered.find((d) => d.name === 'doubao_chat')
+  assert.equal(chat.parameters.properties.session.type, 'string')
+
+  const exec = { agent: {}, signal: new AbortController().signal }
+  await assert.rejects(
+    () => chat.execute({ prompt: 'x', session: '日报', new_chat: true }, exec),
+    /不能同时用/,
+  )
+})
+
+test('doubao_chat render 报告会话名与重命名结果', () => {
+  const { ctx, registered } = fakeCtx()
+  apply(ctx, {})
+  const chat = registered.find((d) => d.name === 'doubao_chat')
+
+  const ok = chat.output.render({}, { text: '答', seconds: 3.1, session_name: '日报', session_id: '123456789012345', renamed: true })
+  assert.match(ok[0].text, /会话「日报」/)
+  assert.doesNotMatch(ok[0].text, /标题未改成功/)
+
+  const bad = chat.output.render({}, { text: '答', seconds: 3.1, session_name: '日报', renamed: false })
+  assert.match(bad[0].text, /标题未改成功/)
+
+  const byId = chat.output.render({}, { text: '答', seconds: 3.1, session_id: '123456789012345' })
+  assert.match(byId[0].text, /会话 123456789012345/)
+})
+
+test('会话映射表：数字当 id、未登记名字待绑定、绑定后可解析', () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'doubao-map-'))
+  const oldProfile = process.env.USERPROFILE
+  process.env.USERPROFILE = tmp
+  try {
+    const b = new DoubaoBridge({ port: 9225, appExe: 'C:\nope\Doubao.exe' })
+
+    // 纯数字 → 当成豆包原生 conversation id
+    assert.deepEqual(b.resolveSessionRef('38459318052612866'), { name: null, id: '38459318052612866' })
+    // 没登记过的名字 → 待绑定
+    assert.deepEqual(b.resolveSessionRef('日报'), { name: '日报', id: null })
+    // 空 → null
+    assert.equal(b.resolveSessionRef('   '), null)
+
+    // 绑定后按名字能解析到 id
+    assert.equal(b.bindSessionName('日报', '38459318052612866'), true)
+    assert.deepEqual(b.resolveSessionRef('日报'), { name: '日报', id: '38459318052612866' })
+    // 名称优先于「长得像数字」的规则
+    b.bindSessionName('123456789', '999888777666')
+    assert.deepEqual(b.resolveSessionRef('123456789'), { name: '123456789', id: '999888777666' })
+  } finally {
+    if (oldProfile === undefined) delete process.env.USERPROFILE
+    else process.env.USERPROFILE = oldProfile
+    fs.rmSync(tmp, { recursive: true, force: true })
+  }
 })

@@ -32,6 +32,7 @@ for (let i = 0; i < argv.length; i++) {
   switch (a) {
     case '--prompt': opts.promptArg = argv[++i]; break
     case '--file': opts.files.push(argv[++i]); break
+    case '--session': opts.session = argv[++i]; break
     case '--cdp': opts.cdp = Number(argv[++i]); break
     case '--exe': opts.exe = argv[++i]; break
     case '--project': opts.project = argv[++i]; break
@@ -41,8 +42,8 @@ for (let i = 0; i < argv.length; i++) {
     case '--stdin-json': opts.stdinJson = true; break
     case '--json': opts.json = true; break
     case '-h': case '--help':
-      console.log('用法: node tools/chat.mjs "<问题>" [--file 文件] [--new-chat] [--json]')
-      console.log('   或: echo \'{"prompt":"...","files":["C:\\\\a.pdf"]}\' | node tools/chat.mjs --stdin-json --json')
+      console.log('用法: node tools/chat.mjs "<问题>" [--session 名称或id] [--file 文件] [--new-chat] [--json]')
+      console.log('   或: echo \'{"prompt":"...","session":"日报"}\' | node tools/chat.mjs --stdin-json --json')
       process.exit(0)
     default:
       if (a.startsWith('--')) throw new Error('未知参数: ' + a)
@@ -53,6 +54,7 @@ for (let i = 0; i < argv.length; i++) {
 let req = {
   prompt: opts.promptArg || positional.join(' '),
   files: opts.files,
+  session: opts.session,
   newChat: opts.newChat,
   timeoutMs: opts.timeout,
   cdpPort: opts.cdp,
@@ -70,6 +72,7 @@ if (opts.stdinJson) {
     req = {
       prompt: j.prompt ?? req.prompt,
       files: j.files ?? j.file ?? req.files,
+      session: j.session ?? req.session,
       newChat: j.newChat ?? req.newChat,
       timeoutMs: j.timeoutMs ?? req.timeoutMs,
       cdpPort: j.cdpPort ?? req.cdpPort,
@@ -99,14 +102,25 @@ try {
   const res = await bridge.chat({
     prompt: String(req.prompt),
     files: Array.isArray(req.files) ? req.files.filter(Boolean) : [],
+    session: req.session ? String(req.session) : undefined,
     newChat: req.newChat !== false,
     timeoutMs: Number(req.timeoutMs) || 180000,
   })
   const ms = Date.now() - started
   if (opts.json) {
-    console.log(JSON.stringify({ ok: true, ms, answer: res.answer, attached: res.attached || 0, truncated: Boolean(res.truncated) }, null, 2))
+    console.log(JSON.stringify({
+      ok: true,
+      ms,
+      answer: res.answer,
+      attached: res.attached || 0,
+      sessionId: res.sessionId || null,
+      sessionName: res.sessionName || null,
+      renamed: Boolean(res.renamed),
+      truncated: Boolean(res.truncated),
+    }, null, 2))
   } else {
     if (res.attached) console.error(`[附件] 已挂上 ${res.attached} 个文件`)
+    if (res.sessionName) console.error(`[会话] ${res.sessionName}${res.renamed ? '（已重命名）' : '（标题未改成功）'}`)
     console.log(res.answer)
   }
   process.exitCode = 0
