@@ -6,6 +6,7 @@
 - **对话**：agent 一句话 `doubao_chat`，把问题转给豆包，拿回它的文字回答
 - **传文件**：`doubao_chat` 可以带附件（PDF/Word/Excel/PPT/代码/图片/音视频），让豆包读文件后回答
 - **指定会话**：`doubao_chat` 传 `session`（名字或 id）就固定在那个会话里，传新名字会自动建会话并改好豆包里的标题
+- **列会话**：`doubao_sessions` 列出侧边栏里所有会话的 id 和标题，想接着旧的问又不知道 id 时用
 
 - 不逆向豆包私有接口
 - 不需要火山方舟 API Key、不按张付费
@@ -245,6 +246,29 @@ agent → doubao_chat({ prompt: "换个话题", session: "38459318052612866" }) 
 
 生图的固定会话记录 `~/.dsh/doubao-session.json` 与对话无关，对话不会改写它。
 
+### 列会话（`doubao_sessions`）
+
+想接着某个旧会话问，但只记得标题、不知道 id：
+
+```
+agent → doubao_sessions()
+     ← count: 21, sessions: [
+         { id: "38415856216538370", title: "RK3566 VOP与VP关系", active: false },
+         { id: "38459328637586946", title: "好的", active: true },
+         ...
+       ]
+
+agent → doubao_chat({ prompt: "接着说", session: "38415856216538370" })
+```
+
+命令行：`node tools\sessions.mjs`（加 `--json` 给机器读）。
+
+id 直接来自列表项的 `data-conversation-id`，不用逐个点进去。同时返回标题，
+`sessions` 里带 `name` 的是映射表登记过的名字（`session: "名字"` 用过一次就有）。
+
+**只覆盖豆包界面当前渲染出来的会话**：折叠的分组、需要滚动才加载的更早会话不在里面。
+要列出全部，先在豆包侧边栏里展开分组。
+
 **完成判据**（`lib/bridge.mjs` 的 `readLastAnswer` + `chat`）：
 最后一条 assistant 至少有一段正文、所有正文段 `data-streaming` 都不是 `"true"`、
 文本与提问前不同且连续 1.8 秒不变。三个坑写在代码注释里，也不再犯：
@@ -380,10 +404,11 @@ node tools\archive.mjs
 
 ```
 lib/bridge.mjs        CDP 驱动核心（连接/发消息/抓图/下载/原图升级/对话/上传附件/会话映射）
-lib/index.js          cordis 插件壳：注册 doubao_paint / doubao_chat / doubao_status
+lib/index.js          cordis 插件壳：注册 doubao_paint / doubao_chat / doubao_sessions / doubao_status
 lib/resolve-node.mjs  在 Electron 里找真 node
 tools/paint.mjs       CLI（插件走子进程调它，也可手动用）
 tools/chat.mjs        对话 CLI（同上，支持 --file 传附件、--session 指定会话）
+tools/sessions.mjs    列会话 CLI
 cordis.patch.yml      bundle patch
 tests/plugin.test.mjs 离线测试（不启动豆包）
 ```

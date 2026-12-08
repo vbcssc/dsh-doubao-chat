@@ -64,11 +64,11 @@ test('disabled 时不注册任何工具', () => {
   assert.equal(registered.length, 0)
 })
 
-test('apply 注册三个工具且形状合法', () => {
+test('apply 注册四个工具且形状合法', () => {
   const { ctx, registered } = fakeCtx()
   apply(ctx, {})
   const names = registered.map((d) => d.name)
-  assert.deepEqual(names, ['doubao_paint', 'doubao_chat', 'doubao_status'])
+  assert.deepEqual(names, ['doubao_paint', 'doubao_chat', 'doubao_sessions', 'doubao_status'])
 
   for (const def of registered) {
     assert.equal(typeof def.description, 'string')
@@ -224,4 +224,31 @@ test('会话映射表：数字当 id、未登记名字待绑定、绑定后可�
     else process.env.USERPROFILE = oldProfile
     fs.rmSync(tmp, { recursive: true, force: true })
   }
+})
+
+test('doubao_sessions 无参数，render 同时给出 id 和标题', () => {
+  const { ctx, registered } = fakeCtx()
+  apply(ctx, {})
+  const tool = registered.find((d) => d.name === 'doubao_sessions')
+  assert.ok(tool, '应注册 doubao_sessions')
+  assert.deepEqual(tool.parameters.properties, {})
+  assert.equal(tool.parameters.additionalProperties, false)
+  assert.equal(tool.output.schema.properties.sessions.type, 'array')
+
+  const blocks = tool.output.render({}, {
+    count: 2,
+    sessions: [
+      { id: '38415856216538370', title: 'RK3566 VOP与VP关系', active: false },
+      { id: '38459328637586946', title: '好的', active: true, name: '日报' },
+    ],
+  })
+  assert.match(blocks[0].text, /38415856216538370/)
+  assert.match(blocks[0].text, /RK3566 VOP与VP关系/)
+  // 当前会话带 * 标记，映射表里的名字也要出现
+  assert.match(blocks[0].text, /\* 38459328637586946/)
+  assert.match(blocks[0].text, /\[日报\]/)
+
+  // 空列表给可读提示，不抛错
+  const empty = tool.output.render({}, { count: 0, sessions: [] })
+  assert.match(empty[0].text, /没找到会话/)
 })
