@@ -1,6 +1,6 @@
 {
   "name": "dsh-doubao-painter",
-  "version": "0.11.0",
+  "version": "0.11.1",
   "description": "把本机豆包桌面客户端接进 DeepSeek Harness：doubao_paint 让豆包出图并直接拿到无水印高清原图，doubao_chat 把问题转给豆包拿回文字回答，还能带 PDF/Word/Excel/代码等附件让豆包读后作答。基于 CDP 驱动，不需要逆向接口、不需要额外 API Key。",
   "keywords": [
     "dsh",
