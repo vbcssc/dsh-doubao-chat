@@ -252,3 +252,16 @@ test('doubao_sessions 无参数，render 同时给出 id 和标题', () => {
   const empty = tool.output.render({}, { count: 0, sessions: [] })
   assert.match(empty[0].text, /没找到会话/)
 })
+
+test('formatHint 默认开启，设为空串可关闭', () => {
+  const on = resolveConfig({})
+  assert.equal(typeof on.formatHint, 'string')
+  // 关键约定都在：标题层级、表格分隔行、不要用文字代替表格
+  assert.match(on.formatHint, /##/)
+  assert.match(on.formatHint, /\|---\|/)
+  assert.match(on.formatHint, /不要用文字/)
+
+  // 空串要能真正关掉，而不是被默认值兜回去
+  assert.equal(resolveConfig({ formatHint: '' }).formatHint, '')
+  assert.equal(resolveConfig({ formatHint: '自定义' }).formatHint, '自定义')
+})

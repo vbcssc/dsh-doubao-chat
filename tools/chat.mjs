@@ -17,6 +17,8 @@
  *   --exe <path>     豆包主程序路径
  *   --project <name> 归档到的项目名（默认不归档）
  *   --session <name|id> 在指定会话里问（名称或 id）；不给就新开一个会话
+ *   --format-hint <text>  发给豆包前附加的格式约定（默认不加）
+ *   --no-format-hint      明确不加格式约定
  *   --timeout <ms>   等待超时（默认 180000）
  *   --stdin-json     从 stdin 读 JSON 请求
  *   --json           输出 JSON
@@ -25,7 +27,7 @@ import { DoubaoBridge, DEFAULT_APP_EXE, DEFAULT_CDP_PORT } from '../lib/bridge.m
 
 const argv = process.argv.slice(2)
 const positional = []
-const opts = { cdp: DEFAULT_CDP_PORT, exe: DEFAULT_APP_EXE, reuseSession: true, timeout: 180000, json: false, stdinJson: false, files: [] }
+const opts = { cdp: DEFAULT_CDP_PORT, exe: DEFAULT_APP_EXE, reuseSession: true, timeout: 180000, json: false, stdinJson: false, files: [], formatHint: undefined }
 
 for (let i = 0; i < argv.length; i++) {
   const a = argv[i]
@@ -37,6 +39,8 @@ for (let i = 0; i < argv.length; i++) {
     case '--exe': opts.exe = argv[++i]; break
     case '--project': opts.project = argv[++i]; break
     case '--keep-session': opts.reuseSession = false; break
+    case '--format-hint': opts.formatHint = argv[++i]; break
+    case '--no-format-hint': opts.formatHint = ''; break
     case '--timeout': opts.timeout = Number(argv[++i]); break
     case '--stdin-json': opts.stdinJson = true; break
     case '--json': opts.json = true; break
@@ -60,6 +64,7 @@ let req = {
   appExe: opts.exe,
   projectName: opts.project,
   reuseSession: opts.reuseSession,
+  formatHint: opts.formatHint,
 }
 
 if (opts.stdinJson) {
@@ -77,6 +82,7 @@ if (opts.stdinJson) {
       appExe: j.appExe ?? req.appExe,
       projectName: j.projectName ?? req.projectName,
       reuseSession: j.reuseSession ?? req.reuseSession,
+      formatHint: j.formatHint ?? req.formatHint,
     }
   }
 }
@@ -102,6 +108,7 @@ try {
     files: Array.isArray(req.files) ? req.files.filter(Boolean) : [],
     session: req.session ? String(req.session) : undefined,
     timeoutMs: Number(req.timeoutMs) || 180000,
+    formatHint: req.formatHint,
   })
   const ms = Date.now() - started
   if (opts.json) {
