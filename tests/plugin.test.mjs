@@ -265,3 +265,20 @@ test('formatHint 默认开启，设为空串可关闭', () => {
   assert.equal(resolveConfig({ formatHint: '' }).formatHint, '')
   assert.equal(resolveConfig({ formatHint: '自定义' }).formatHint, '自定义')
 })
+
+test('doubao_chat 的工具描述里能看到格式约定，关闭后降级', () => {
+  // 默认：必须把插件要附加的那段原样展示给调用方，否则模型会自己再写一套
+  const on = fakeCtx()
+  apply(on.ctx, {})
+  const desc = on.registered.find((d) => d.name === 'doubao_chat').description
+  assert.match(desc, /输出格式（插件自动附加，不要再要求一遍）/)
+  assert.match(desc, /不要在.*重复|不要重复写格式要求/)
+  assert.match(desc, /Markdown 代码块/)
+
+  // 关掉之后不应再声称有约定
+  const off = fakeCtx()
+  apply(off.ctx, { formatHint: '' })
+  const d2 = off.registered.find((d) => d.name === 'doubao_chat').description
+  assert.match(d2, /当前没有配置格式约定/)
+  assert.doesNotMatch(d2, /插件自动附加/)
+})
