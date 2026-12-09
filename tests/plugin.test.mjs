@@ -259,7 +259,7 @@ test('formatHint 默认开启，设为空串可关闭', () => {
   // 关键约定都在：标题层级、表格分隔行、不要用文字代替表格
   assert.match(on.formatHint, /##/)
   assert.match(on.formatHint, /\|---\|/)
-  assert.match(on.formatHint, /不要用文字/)
+  assert.match(on.formatHint, /段落之间空一行/)
 
   // 空串要能真正关掉，而不是被默认值兜回去
   assert.equal(resolveConfig({ formatHint: '' }).formatHint, '')
@@ -273,7 +273,7 @@ test('doubao_chat 的工具描述里能看到格式约定，关闭后降级', ()
   const desc = on.registered.find((d) => d.name === 'doubao_chat').description
   assert.match(desc, /输出格式（插件自动附加，不要再要求一遍）/)
   assert.match(desc, /不要在.*重复|不要重复写格式要求/)
-  assert.match(desc, /Markdown 代码块/)
+  assert.match(desc, /标准 Markdown/)
 
   // 关掉之后不应再声称有约定
   const off = fakeCtx()
