@@ -273,7 +273,7 @@ test('doubao_chat 的工具描述里能看到格式约定，关闭后降级', ()
   const desc = on.registered.find((d) => d.name === 'doubao_chat').description
   assert.match(desc, /输出格式（插件自动附加，不要再要求一遍）/)
   assert.match(desc, /不要在.*重复|不要重复写格式要求/)
-  assert.match(desc, /标准 Markdown/)
+  assert.match(desc, /Markdown 代码块/)
 
   // 关掉之后不应再声称有约定
   const off = fakeCtx()
