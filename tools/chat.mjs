@@ -123,6 +123,8 @@ try {
       attached: res.attached || 0,
       sessionId: res.sessionId || null,
       sessionName: res.sessionName || null,
+      mode: res.mode || null,
+      model: res.model || null,
       renamed: Boolean(res.renamed),
       truncated: Boolean(res.truncated),
     }, null, 2))
