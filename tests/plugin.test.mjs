@@ -64,11 +64,11 @@ test('disabled 时不注册任何工具', () => {
   assert.equal(registered.length, 0)
 })
 
-test('apply 注册四个工具且形状合法', () => {
+test('apply 注册五个工具且形状合法', () => {
   const { ctx, registered } = fakeCtx()
   apply(ctx, {})
   const names = registered.map((d) => d.name)
-  assert.deepEqual(names, ['doubao_paint', 'doubao_chat', 'doubao_sessions', 'doubao_status'])
+  assert.deepEqual(names, ['doubao_paint', 'doubao_chat', 'doubao_model', 'doubao_sessions', 'doubao_status'])
 
   for (const def of registered) {
     assert.equal(typeof def.description, 'string')

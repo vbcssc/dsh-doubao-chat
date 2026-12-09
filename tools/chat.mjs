@@ -83,6 +83,8 @@ if (opts.stdinJson) {
       projectName: j.projectName ?? req.projectName,
       reuseSession: j.reuseSession ?? req.reuseSession,
       formatHint: j.formatHint ?? req.formatHint,
+      mode: j.mode ?? req.mode ?? '',
+      model: j.model ?? req.model ?? '',
     }
   }
 }
@@ -109,6 +111,8 @@ try {
     session: req.session ? String(req.session) : undefined,
     timeoutMs: Number(req.timeoutMs) || 180000,
     formatHint: req.formatHint,
+    mode: req.mode ? String(req.mode) : '',
+    model: req.model ? String(req.model) : '',
   })
   const ms = Date.now() - started
   if (opts.json) {
