@@ -85,6 +85,7 @@ if (opts.stdinJson) {
       formatHint: j.formatHint ?? req.formatHint,
       mode: j.mode ?? req.mode ?? '',
       model: j.model ?? req.model ?? '',
+      allowWorkMode: j.allowWorkMode === undefined ? true : Boolean(j.allowWorkMode),
     }
   }
 }
@@ -113,6 +114,7 @@ try {
     formatHint: req.formatHint,
     mode: req.mode ? String(req.mode) : '',
     model: req.model ? String(req.model) : '',
+    allowWorkMode: req.allowWorkMode !== false,
   })
   const ms = Date.now() - started
   if (opts.json) {
@@ -125,6 +127,7 @@ try {
       sessionName: res.sessionName || null,
       mode: res.mode || null,
       model: res.model || null,
+      modelWarning: res.modelWarning || null,
       renamed: Boolean(res.renamed),
       truncated: Boolean(res.truncated),
     }, null, 2))

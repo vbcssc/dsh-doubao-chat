@@ -12,7 +12,7 @@
 import { DoubaoBridge, DEFAULT_APP_EXE, DEFAULT_CDP_PORT } from '../lib/bridge.mjs'
 
 const argv = process.argv.slice(2)
-const opts = { cdp: DEFAULT_CDP_PORT, exe: DEFAULT_APP_EXE, json: false, stdinJson: false, model: '', mode: '' }
+const opts = { cdp: DEFAULT_CDP_PORT, exe: DEFAULT_APP_EXE, json: false, stdinJson: false, model: '', mode: '', allowWorkMode: true }
 
 for (let i = 0; i < argv.length; i++) {
   const a = argv[i]
@@ -60,12 +60,16 @@ try {
     const j = raw.trim() ? JSON.parse(raw) : {}
     if (j.mode) opts.mode = String(j.mode)
     if (j.model) opts.model = String(j.model)
+    if (j.allowWorkMode !== undefined) opts.allowWorkMode = Boolean(j.allowWorkMode)
   }
 
   await bridge.connect()
   let mode = (await bridge.modeButton())?.current || ''
   let switchedMode = ''
 
+  if (!opts.allowWorkMode && opts.mode && opts.mode !== '对话') {
+    throw new Error(`「${opts.mode}」模式已在插件配置里禁用（allowWorkMode: false）`)
+  }
   if (opts.mode) {
     switchedMode = await bridge.setMode(opts.mode)
     mode = switchedMode || mode

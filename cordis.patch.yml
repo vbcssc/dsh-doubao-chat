@@ -25,6 +25,11 @@
         timeoutMs: 180000
         # 每个任务开新对话，别把用户正在聊的会话弄乱
         newChatPerTask: true
+        # 是否允许「工作任务」模式（本地电脑／云电脑）。
+        # 默认关：那两档是 agent 模式，会把附件下载到本地 workspace、写脚本执行，
+        # 读几个 40KB 的源码要几十分钟；「对话」模式直接喂附件，几十秒就完。
+        # 想让豆包调外部模型（DeepSeek/GLM/Qwen/Kimi…，倍率低到 0.01x）时改成 true。
+        allowWorkMode: false
         # 复用同一个固定会话（默认 true）：所有出图都在同一个对话里，不会把列表堆满
         reuseSession: true
         # 图片默认落在会话工作区的这个子目录
