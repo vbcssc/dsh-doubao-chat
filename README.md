@@ -7,6 +7,7 @@
 - **传文件**：`doubao_chat` 可以带附件（PDF/Word/Excel/PPT/代码/图片/音视频），让豆包读文件后回答
 - **指定会话**：`doubao_chat` 传 `session`（名字或 id）就固定在那个会话里，传新名字会自动建会话并改好豆包里的标题
 - **列会话**：`doubao_sessions` 列出侧边栏里所有会话的 id 和标题，想接着旧的问又不知道 id 时用
+- **工作任务模式**：切到「本地电脑／云电脑」后能用 18 个外部模型（DeepSeek/GLM/Qwen/Kimi/MiniMax/Step/MiMo），倍率低到 0.01x；豆包执行动作前的权限确认会自动应答
 - **选模型**：`doubao_model` 列出可选模型或切换。「工作任务」模式下能选外部模型——DeepSeek V4.1 / V4 Pro、GLM 5.4、Qwen 4 Max、Kimi K3.1、MiniMax M4、Step 5、MiMo V2.6，倍率从 0.01x 起；「对话」模式只有快速／专家。设定会被记住，`doubao_chat` 传 `model` 可单次覆盖
 
 - 不逆向豆包私有接口
