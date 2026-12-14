@@ -86,11 +86,15 @@ if (opts.stdinJson) {
       mode: j.mode ?? req.mode ?? '',
       model: j.model ?? req.model ?? '',
       allowWorkMode: j.allowWorkMode === undefined ? true : Boolean(j.allowWorkMode),
+      // 这两个不在上面那批「业务字段」里，但异步提交和只读取结果都要用
+      action: j.action,
+      wait: j.wait,
     }
   }
 }
 
-if (!req.prompt || !String(req.prompt).trim()) {
+// read 模式只读已有会话，不需要 prompt
+if (req.action !== 'read' && (!req.prompt || !String(req.prompt).trim())) {
   const msg = '缺少问题'
   if (opts.json) console.log(JSON.stringify({ ok: false, error: msg }))
   else console.error(msg + '。用法: node tools/chat.mjs "<问题>"')
@@ -106,6 +110,22 @@ const bridge = new DoubaoBridge({
 const started = Date.now()
 try {
   await bridge.connect()
+  // read 模式：只打开会话读最后一条回答，不发送任何东西
+  if (req.action === 'read') {
+    const sid = req.session ? String(req.session) : ''
+    if (!sid) throw new Error('read 需要 session（上一次调用返回的 sessionId）')
+    const t0 = Date.now()
+    const r = await bridge.readSessionAnswer(sid, { timeoutMs: Number(req.timeoutMs) || 120000 })
+    if (opts.json) {
+      console.log(JSON.stringify({ ok: true, ms: Date.now() - t0, answer: r.answer, sessionId: r.sessionId, pending: Boolean(r.pending) }))
+    } else {
+      console.log(r.answer)
+    }
+    process.exitCode = 0
+    await bridge.close?.()
+    process.exit(0)
+  }
+
   const res = await bridge.chat({
     prompt: String(req.prompt),
     files: Array.isArray(req.files) ? req.files.filter(Boolean) : [],
@@ -115,6 +135,7 @@ try {
     mode: req.mode ? String(req.mode) : '',
     model: req.model ? String(req.model) : '',
     allowWorkMode: req.allowWorkMode !== false,
+    wait: req.wait !== false,
   })
   const ms = Date.now() - started
   if (opts.json) {
@@ -130,6 +151,7 @@ try {
       modelWarning: res.modelWarning || null,
       renamed: Boolean(res.renamed),
       truncated: Boolean(res.truncated),
+      pending: Boolean(res.pending),
     }, null, 2))
   } else {
     if (res.attached) console.error(`[附件] 已挂上 ${res.attached} 个文件`)

@@ -99,15 +99,18 @@ test('apply 注册五个工具且形状合法', () => {
   assert.match(withFile[0].text, /2 个附件/)
 })
 
-test('doubao_chat 参数：必填 prompt，可选 session/files/timeout_ms', () => {
+test('doubao_chat 参数：可选 session/files/timeout_ms/wait/read', () => {
   const { ctx, registered } = fakeCtx()
   apply(ctx, {})
   const chat = registered.find((d) => d.name === 'doubao_chat')
-  assert.equal(chat.parameters.required[0], 'prompt')
+  // prompt 不再是硬必需：read: true 只读会话、不发送任何东西
+  assert.deepEqual(chat.parameters.required ?? [], [])
   assert.equal(chat.parameters.properties.prompt.type, 'string')
   assert.equal(chat.parameters.properties.timeout_ms.type, 'number')
   assert.equal(chat.parameters.properties.files.type, 'array')
   assert.equal(chat.parameters.properties.files.items.type, 'string')
+  assert.equal(chat.parameters.properties.wait.type, 'boolean')
+  assert.equal(chat.parameters.properties.read.type, 'boolean')
 })
 
 test('doubao_chat 拒绝空 prompt', async () => {
