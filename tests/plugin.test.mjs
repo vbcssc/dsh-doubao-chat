@@ -28,7 +28,7 @@ function fakeCtx() {
 }
 
 test('包名与 inject 声明', () => {
-  assert.equal(name, 'dsh-doubao-painter')
+  assert.equal(name, 'dsh-doubao-chat')
   assert.ok(inject.includes('tools'))
   assert.ok(inject.includes('workingDirectory'))
 })

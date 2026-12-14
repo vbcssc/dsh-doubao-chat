@@ -1,4 +1,4 @@
-# dsh-doubao-painter
+# dsh-doubao-chat
 
 把本机 **豆包桌面客户端**接进 DeepSeek Harness，给它两件事：
 
@@ -67,11 +67,11 @@
 
 ```powershell
 # 1. 把插件链进 desktop profile
-#    这一步会把依赖写进 package.json，并自动把 "dsh-doubao-painter" 加进 dsh.profile.bundles
-dsh plugin --profile desktop add "link:D:\dsh-plugins\dsh-doubao-painter"
+#    这一步会把依赖写进 package.json，并自动把 "dsh-doubao-chat" 加进 dsh.profile.bundles
+dsh plugin --profile desktop add "link:D:\dsh-plugins\dsh-doubao-chat"
 
 # 2. 如果 bundles 里没自动出现，手动在 ~/.dsh/profiles/desktop/package.json 的
-#    dsh.profile.bundles 数组里加一行 "dsh-doubao-painter"
+#    dsh.profile.bundles 数组里加一行 "dsh-doubao-chat"
 
 # 3. 重启 DeepSeek Harness（profile 的配置树只在启动时组装）
 ```
